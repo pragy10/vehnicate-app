@@ -1,0 +1,116 @@
+{
+  "project_info": {
+    "project_number": "1088463950262",
+    "project_id": "vehnicatelogin",
+    "storage_bucket": "vehnicatelogin.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1088463950262:android:f9b8cfd890d12a6b0a3117",
+        "android_client_info": {
+          "package_name": "com.vehnway.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1088463950262-0qv9sqh821f66itgtf97utdpb0rk368k.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vehnway.app",
+            "certificate_hash": "e47cd38ce3714afe9581e82ce80d64e4c0a3ea97"
+          }
+        },
+        {
+          "client_id": "1088463950262-lu5bd8udvne7pbi3cmqdtpim5b8ndoq8.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vehnway.app",
+            "certificate_hash": "ae71f90e15eb3bd55cf7d7fe52399870f448777b"
+          }
+        },
+        {
+          "client_id": "1088463950262-pm50794el90ujj5qqk85gfvta321roah.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vehnway.app",
+            "certificate_hash": "db9bf9730db13779ae7e6ee4aee7861dc2bf7426"
+          }
+        },
+        {
+          "client_id": "1088463950262-t0ltcqqmoi74jmnl6io13aa6vr21fl7e.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vehnway.app",
+            "certificate_hash": "800369f790d4ff5560ba97bd8fd7c60f35d4a261"
+          }
+        },
+        {
+          "client_id": "1088463950262-pk9604jooguhd8qtat372k3aopbjbsu2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDqznkvH2y93BYc3chD-ExV3MMFqkzvnc0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1088463950262-pk9604jooguhd8qtat372k3aopbjbsu2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1088463950262:android:5a0691e225f086590a3117",
+        "android_client_info": {
+          "package_name": "com.vehnway.app.preview"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1088463950262-8pe90ep5are2g3rolrao3bdgfbbgg9h3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vehnway.app.preview",
+            "certificate_hash": "c062f9834496429b46f2a1c83e09eefac845c318"
+          }
+        },
+        {
+          "client_id": "1088463950262-puvbm4v02cptn7h1eurco9rka0r4urmr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vehnway.app.preview",
+            "certificate_hash": "800369f790d4ff5560ba97bd8fd7c60f35d4a261"
+          }
+        },
+        {
+          "client_id": "1088463950262-pk9604jooguhd8qtat372k3aopbjbsu2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDqznkvH2y93BYc3chD-ExV3MMFqkzvnc0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1088463950262-pk9604jooguhd8qtat372k3aopbjbsu2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
