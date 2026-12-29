@@ -38,7 +38,7 @@ class _SplashPageState extends State<SplashPage>
         return;
       }
       // Make sure the serif face is ready so the first frame isn't a fallback.
-      GoogleFonts.pendingFonts([GoogleFonts.tinos()])
+      GoogleFonts.pendingFonts([GoogleFonts.ledger()])
           .timeout(const Duration(seconds: 2), onTimeout: () => const [])
           .catchError((_) => const <void>[])
           .whenComplete(() {
@@ -100,8 +100,7 @@ class _SplashPageState extends State<SplashPage>
               final collapse = _phase(0.28, 0.61, Curves.easeInOutCubic);
               final fade = _phase(0.28, 0.58, Curves.easeOut);
               final settle = _phase(0.61, 0.80, Curves.easeOutCubic);
-              // Tinos is metric-compatible with Times New Roman (web intro).
-              final style = GoogleFonts.tinos(
+              final style = GoogleFonts.ledger(
                 fontSize: 32,
                 height: 1,
                 color: Colors.white,

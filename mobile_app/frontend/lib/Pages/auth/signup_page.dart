@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:vehnway/Widgets/brand/brand.dart';
 import 'package:vehnway/Widgets/star_loader.dart';
 import 'package:vehnway/services/auth_service.dart';
 import 'package:vehnway/Widgets/custom_snackbar.dart';
@@ -106,15 +107,7 @@ class _SignupPageState extends State<SignupPage> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     const SizedBox(height: 80),
-                    Text(
-                      'vehnWay',
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.text,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
+                    Text('vehnWay', style: BrandText.display(size: 40)),
                     const SizedBox(height: 8),
                     Text(
                       'Create your account',

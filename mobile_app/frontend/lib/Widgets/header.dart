@@ -27,8 +27,8 @@ class Header extends StatelessWidget {
 
     final (String top, String title) = switch (pageIndex) {
       1 => ('Your drives', 'Drives'),
-      2 => ('Your vehicles', 'Garage'),
-      3 => ('Together', 'Club'),
+      2 => ('Together', 'Club'),
+      3 => ('Your vehicles', 'Garage'),
       _ => (_greeting(), firstName),
     };
 
@@ -72,37 +72,48 @@ class Header extends StatelessWidget {
                   ),
                 );
               },
-              child: Column(
+              child: GestureDetector(
                 key: ValueKey(pageIndex),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    top,
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-                  ),
-                  const SizedBox(height: 2),
-                  if (user.isLoading && pageIndex == 0)
-                    Shimmer.fromColors(
-                      baseColor: ShimmerConstants.shimmerBase,
-                      highlightColor: ShimmerConstants.shimmerHighlight,
-                      child: Container(
-                        width: 120,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    )
-                  else
+                behavior: HitTestBehavior.opaque,
+                // On Home this is the driver's name; elsewhere a page title.
+                onTap:
+                    pageIndex == 0
+                        ? () => Navigator.pushNamed(context, '/profile')
+                        : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: BrandText.display(size: 24),
+                      top,
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 13,
+                      ),
                     ),
-                ],
+                    const SizedBox(height: 2),
+                    if (user.isLoading && pageIndex == 0)
+                      Shimmer.fromColors(
+                        baseColor: ShimmerConstants.shimmerBase,
+                        highlightColor: ShimmerConstants.shimmerHighlight,
+                        child: Container(
+                          width: 120,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      )
+                    else
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: BrandText.display(size: 24),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

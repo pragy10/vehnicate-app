@@ -76,7 +76,7 @@ void main() {
     final pages = t.element(find.byType(PageView).first);
     expect(MediaQuery.paddingOf(pages).bottom, 832 - bar.top);
 
-    t.widget<PageView>(find.byType(PageView).first).controller!.jumpToPage(2);
+    t.widget<PageView>(find.byType(PageView).first).controller!.jumpToPage(3);
     await t.pump(const Duration(seconds: 1));
     await t.drag(find.byType(GaragePage), const Offset(0, -3000));
     await t.pump(const Duration(seconds: 1));

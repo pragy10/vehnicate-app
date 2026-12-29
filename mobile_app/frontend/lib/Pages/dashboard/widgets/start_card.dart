@@ -198,8 +198,8 @@ class _StartCardState extends State<StartCard> {
                 right: 4,
                 top: 10,
                 child: _MiniIconButton(
-                  icon: Icons.palette_outlined,
-                  tooltip: 'Change car look',
+                  icon: const _SwapVehicleIcon(),
+                  tooltip: 'Swap vehicle',
                   onTap: () => showCarAvatarPicker(context, vehicle),
                 ),
               ),
@@ -267,13 +267,47 @@ class _StatusDot extends StatelessWidget {
   }
 }
 
+/// A car with small swap arrows in the corner.
+class _SwapVehicleIcon extends StatelessWidget {
+  const _SwapVehicleIcon();
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 20,
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Icon(Icons.directions_car_rounded, size: 20, color: AppColors.textBody),
+        const Positioned(
+          right: -6,
+          bottom: -5,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.brandTeal,
+              shape: BoxShape.circle,
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(1),
+              child: Icon(
+                Icons.swap_horiz_rounded,
+                size: 12,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _MiniIconButton extends StatelessWidget {
   const _MiniIconButton({
     required this.icon,
     required this.onTap,
     required this.tooltip,
   });
-  final IconData icon;
+  final Widget icon;
   final VoidCallback onTap;
   final String tooltip;
 
@@ -287,10 +321,7 @@ class _MiniIconButton extends StatelessWidget {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(9),
-            child: Icon(icon, size: 18, color: AppColors.textBody),
-          ),
+          child: Padding(padding: const EdgeInsets.all(9), child: icon),
         ),
       ),
     );

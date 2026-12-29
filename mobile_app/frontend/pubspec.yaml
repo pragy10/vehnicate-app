@@ -135,6 +135,9 @@ flutter:
     - assets/images/vehicles/
     - assets/images/partners/
     - assets/images/club/
+    - assets/images/badges/
+    - assets/images/cities/
+    - assets/google_fonts/
     - .env.prod
     - .env.test
   # An image asset can refer to one or more resolution-specific "variants", see

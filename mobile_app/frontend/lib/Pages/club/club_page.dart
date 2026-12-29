@@ -7,6 +7,7 @@ import 'package:vehnway/Widgets/star_refresh_indicator.dart';
 import 'package:vehnway/core/constants/app_gradients.dart';
 import 'package:vehnway/models/crew_model.dart';
 import 'package:vehnway/services/supabase/crew_service.dart';
+import 'package:vehnway/services/supabase/rank_service.dart';
 
 /// The Club tab: a bento grid, one box per shared feature, each with a live
 /// number. New features become new boxes, so the bottom bar never grows.
@@ -19,6 +20,9 @@ class ClubPage extends StatefulWidget {
 
 class _ClubPageState extends State<ClubPage>
     with AutomaticKeepAliveClientMixin {
+  /// Badges earned so far, or null until known.
+  int? _badges;
+
   @override
   bool get wantKeepAlive => true;
 
@@ -28,7 +32,18 @@ class _ClubPageState extends State<ClubPage>
     _refresh();
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh() => Future.wait([_loadCrew(), _loadBadges()]);
+
+  Future<void> _loadBadges() async {
+    try {
+      final earned = RankService.badgesEarned(await RankService().mine());
+      if (mounted) setState(() => _badges = earned);
+    } catch (_) {
+      // Offline: the box still opens the page.
+    }
+  }
+
+  Future<void> _loadCrew() async {
     try {
       await CrewService().myCrew();
     } catch (_) {
@@ -90,7 +105,11 @@ class _ClubPageState extends State<ClubPage>
                           height: (top - 10) / 2,
                           image: 'assets/images/club/badges.webp',
                           title: 'Badges',
-                          line: 'Driving goals',
+                          line:
+                              _badges == null
+                                  ? 'Driving goals'
+                                  : '$_badges of $badgeCount earned',
+                          onTap: () => _open('/badges'),
                         ),
                       ],
                     ),
@@ -224,8 +243,7 @@ class _CrewBox extends StatelessWidget {
   }
 }
 
-/// Leagues and Badges: not built yet. The picture sits in the middle, the
-/// name below it.
+/// Leaderboard and Badges: the picture sits in the middle, the name below it.
 class _SoonBox extends StatelessWidget {
   const _SoonBox({
     required this.height,

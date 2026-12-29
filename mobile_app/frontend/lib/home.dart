@@ -95,9 +95,9 @@ class _HomeState extends State<Home> {
       case 1:
         return 'analytics';
       case 2:
-        return 'your garage';
-      case 3:
         return 'club';
+      case 3:
+        return 'your garage';
       default:
         return 'vehnWay';
     }
@@ -136,8 +136,8 @@ class _HomeState extends State<Home> {
                         children: [
                           DashboardPage(),
                           const DrivesHub(),
-                          GaragePage(key: _garageKey),
                           const ClubPage(),
+                          GaragePage(key: _garageKey),
                         ],
                       ),
                     ),
@@ -169,7 +169,7 @@ class _NavAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final collecting = context.watch<ImuCollectionController>().isCollecting;
     final (IconData icon, VoidCallback onTap) = switch (index) {
-      2 => (Icons.add_rounded, onAddVehicle),
+      3 => (Icons.add_rounded, onAddVehicle),
       _ =>
         collecting
             ? (

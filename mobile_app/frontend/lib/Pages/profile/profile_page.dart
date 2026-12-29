@@ -457,7 +457,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             style: BrandText.display(size: 22),
                           ),
                         ),
-                        const SizedBox(width: 44),
+                        _LogoutButton(onTap: () => _showLogoutDialog(context)),
                       ],
                     ),
                     const SizedBox(height: 24),
@@ -587,15 +587,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                     const SizedBox(height: 24),
 
-                    // ── Session ──────────────────────────────────────────
                     _Group(
                       children: [
-                        _Row(
-                          icon: Icons.logout_rounded,
-                          label: 'Log out',
-                          danger: true,
-                          onTap: () => _showLogoutDialog(context),
-                        ),
                         _Row(
                           icon: Icons.delete_outline_rounded,
                           label: 'Delete account',
@@ -635,6 +628,28 @@ class _CircleButton extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LogoutButton extends StatelessWidget {
+  const _LogoutButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    onPressed: onTap,
+    style: OutlinedButton.styleFrom(
+      foregroundColor: AppColors.error,
+      backgroundColor: AppColors.cardFill,
+      side: BorderSide(color: AppColors.error.withValues(alpha: 0.45)),
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      minimumSize: const Size(0, 42),
+    ),
+    child: const Text(
+      'Logout',
+      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+    ),
+  );
 }
 
 class _GroupTitle extends StatelessWidget {
