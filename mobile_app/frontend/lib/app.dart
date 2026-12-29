@@ -1,5 +1,6 @@
 import 'package:vehnway/Pages/insights/leaderboard_section.dart';
 import 'package:vehnway/Pages/bazaar/bazaar_page.dart';
+import 'package:vehnway/Pages/club/badges_page.dart';
 import 'package:vehnway/Widgets/brand/sub_page.dart';
 import 'package:vehnway/Pages/crews/crew_page.dart';
 import 'package:flutter/material.dart';
@@ -100,6 +101,10 @@ class App extends StatelessWidget {
           case "/leaderboard":
             return PageTransitions.slideFromRight(
               const SubPage(title: 'Leaderboard', child: LeaderboardSection()),
+            );
+          case "/badges":
+            return PageTransitions.slideFromRight(
+              const SubPage(title: 'Badges', child: BadgesPage()),
             );
           case "/crew":
             return PageTransitions.slideFromRight(const CrewPage());

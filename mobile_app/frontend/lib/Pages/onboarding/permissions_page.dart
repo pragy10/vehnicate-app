@@ -1,12 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show appFlavor;
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:vehnway/Widgets/custom_snackbar.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:vehnway/Widgets/glass_lite_container.dart';
 import 'package:vehnway/core/constants/app_gradients.dart';
+import 'package:vehnway/services/background_permission.dart';
 
 class PermissionsPage extends StatelessWidget {
   const PermissionsPage({super.key});
@@ -102,18 +101,7 @@ class _PermissionsWidgetState extends State<PermissionsWidget>
               'when asked.',
           icon: Icons.battery_charging_full_rounded,
           permission: Permission.ignoreBatteryOptimizations,
-          request: () async {
-            if (appFlavor == 'prod') {
-              // Play limits the one-tap prompt's permission, so the store
-              // build opens the battery settings list.
-              await FlutterForegroundTask.openIgnoreBatteryOptimizationSettings();
-            } else {
-              // Android's own "Allow vehnWay to always run in the
-              // background?" popup: one tap, nothing to find in a list.
-              await FlutterForegroundTask.requestIgnoreBatteryOptimization();
-            }
-            return Permission.ignoreBatteryOptimizations.status;
-          },
+          request: BackgroundPermission.request,
         ),
     ];
     return items;

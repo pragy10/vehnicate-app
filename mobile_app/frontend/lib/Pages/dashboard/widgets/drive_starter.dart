@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:vehnway/Providers/vehicle_provider.dart';
 import 'package:vehnway/Widgets/custom_snackbar.dart';
 import 'package:vehnway/core/constants/app_gradients.dart';
+import 'package:vehnway/services/background_permission.dart';
 
 /// Shared "start a drive" flow (vehicle check, camera choice, permissions).
 class DriveStarter {
@@ -114,6 +115,7 @@ class DriveStarter {
       }
     }
 
+    if (context.mounted) await BackgroundPermission.askBeforeDrive(context);
     return true;
   }
 

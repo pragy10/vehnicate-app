@@ -10,6 +10,7 @@ import android.hardware.SensorManager as AndroidSensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.app.ActivityCompat
@@ -38,83 +39,72 @@ class VehnicateSensorManager(
     
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(locationResult: LocationResult) {
-            locationResult.locations.forEach { offer(it) }
+            locationResult.locations.forEach { offer(it, fromChip = false) }
         }
     }
 
-    @Volatile
-    private var latestLocation: Location? = null
-
-    // Google's fused location can quietly slow to one fix every few seconds
-    // (battery saving, some phones always). The GPS chip itself keeps giving
-    // one a second under open sky, so the app listens to both and keeps
-    // whichever fix is newest.
+    // Google's fused location can quietly slow to one fix every few seconds,
+    // and smooths the speed. The GPS chip itself keeps giving one a second
+    // under open sky, with a speed it measures directly. The app listens to
+    // both, and GpsFixPicker makes one steady stream out of them.
     private val locationManager: LocationManager? =
         context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-    private val gpsListener = LocationListener { offer(it) }
 
-    private fun offer(location: Location) {
-        val current = latestLocation
-        if (current != null && location.elapsedRealtimeNanos <= current.elapsedRealtimeNanos) return
-        // A rough cell-tower / Wi-Fi fix (no speed, 100 m+ off) must not push
-        // out a GPS-chip fix that is only a moment old.
-        if (current != null && current.hasSpeed() && !location.hasSpeed() &&
-            location.elapsedRealtimeNanos - current.elapsedRealtimeNanos < CHIP_FIX_FRESH_NS) return
-        latestLocation = location
+    // Written out in full: before Android 11 the system calls all of these,
+    // and a lambda would crash when location is switched off.
+    private val gpsListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) = offer(location, fromChip = true)
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+        @Deprecated("Only called before Android 10")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
     }
-    private var gpsEmissionTask: ScheduledFuture<*>? = null
 
-    // The fix sent last, so the same fix is never sent twice.
-    @Volatile
-    private var lastSentFixNanos = -1L
+    // Fixes arrive on the main thread, the overdue check runs on imuExecutor.
+    private val picker = GpsFixPicker()
+    private var gpsOverdueTask: ScheduledFuture<*>? = null
 
-    // The fix sent last, to work out speed for fixes that come without one.
-    @Volatile
-    private var lastSent: Location? = null
-
-    // When the last fix was sent (elapsed realtime, ms).
-    @Volatile
-    private var lastSentAtMs = 0L
-
-    private fun emitLatestLocation() {
-        val location = latestLocation ?: return
-        // No new fix since the last second: sending it again would put the car
-        // in the same spot at two times and confuse the road matching.
-        if (location.elapsedRealtimeNanos == lastSentFixNanos) return
-        // A rough fix (near tall buildings, under a flyover) can be 50 m off.
-        // Skip it only while good ones keep coming: in a dense area every fix
-        // can be rough for minutes, and skipping them all would leave a hole
-        // in the trip. The server drops the ones that jump off the road.
-        val now = SystemClock.elapsedRealtime()
-        if (location.hasAccuracy() && location.accuracy > MAX_FIX_ERROR_M &&
-            now - lastSentAtMs < MAX_SKIP_MS) return
-        // A fix without speed (not from the GPS chip) would read as 0 km/h
-        // while moving. Work speed and direction out from the last fix sent.
-        var speed = location.speed
-        var bearing = location.bearing
-        val prev = lastSent
-        if (!location.hasSpeed() && prev != null) {
-            val dt = (location.elapsedRealtimeNanos - prev.elapsedRealtimeNanos) / 1e9
-            if (dt >= 0.5) {
-                val d = prev.distanceTo(location)
-                // Faster than ~200 km/h is a rough fix jumping, not driving.
-                speed = (d / dt).toFloat().takeIf { it < 55f } ?: 0f
-                if (d > 5f && speed > 0f) bearing = (prev.bearingTo(location) + 360f) % 360f
-            }
-        }
-        lastSentFixNanos = location.elapsedRealtimeNanos
-        lastSentAtMs = now
-        lastSent = location
-        val locationMap = mapOf(
-            "type" to "gps",
-            // This is the time the fixed-rate collector emitted the record.
-            "timestamp" to System.currentTimeMillis(),
-            "latitude" to location.latitude,
-            "longitude" to location.longitude,
-            "speed" to speed,
-            "bearing" to bearing
+    /** Sends a fix on as soon as it arrives, rather than at the next tick. */
+    private fun offer(location: Location, fromChip: Boolean) {
+        val ageNs = SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
+        // The phone may first hand over where it was before the trip.
+        if (ageNs > MAX_FIX_AGE_NS) return
+        val fix = GpsFix(
+            timeNs = location.elapsedRealtimeNanos,
+            latitude = location.latitude,
+            longitude = location.longitude,
+            speed = if (location.hasSpeed()) location.speed else null,
+            bearing = if (location.hasBearing()) location.bearing else null,
+            accuracyM = if (location.hasAccuracy()) location.accuracy else null,
+            fromChip = fromChip
         )
-        onDataCallback(locationMap)
+        synchronized(picker) {
+            if (isRunning) picker.offer(fix)?.let { emit(it) }
+        }
+    }
+
+    private fun emitOverdue() {
+        synchronized(picker) {
+            if (isRunning) picker.tick(SystemClock.elapsedRealtimeNanos())?.let { emit(it) }
+        }
+    }
+
+    private fun emit(fix: PickedFix) {
+        val ageMs = (SystemClock.elapsedRealtimeNanos() - fix.timeNs) / 1_000_000
+        onDataCallback(
+            mapOf(
+                "type" to "gps",
+                // When the position was measured, not when it is sent, so the
+                // spacing between fixes is real.
+                "timestamp" to System.currentTimeMillis() - ageMs,
+                "latitude" to fix.latitude,
+                "longitude" to fix.longitude,
+                "speed" to fix.speed,
+                "bearing" to fix.bearing,
+                // These two are only for the distance shown while recording.
+                "speedMeasured" to fix.speedMeasured
+            ) + listOfNotNull(fix.accuracyM?.let { "accuracy" to it })
+        )
     }
 
     // Sensors
@@ -147,14 +137,14 @@ class VehnicateSensorManager(
     @Volatile
     private var latestSensorTimestampNs = 0L
 
+    @Volatile
     private var isRunning = false
     private val imuExecutor: ScheduledExecutorService =
         Executors.newSingleThreadScheduledExecutor()
     private val IMU_INTERVAL_MS = 20L // Fixed output rate: 50 Hz
-    private val GPS_INTERVAL_MS = 1000L // Fixed output rate: 1 Hz
-    private val MAX_FIX_ERROR_M = 30f // fixes less sure than this are skipped...
-    private val MAX_SKIP_MS = 3000L // ...but never for more than 3 s in a row
-    private val CHIP_FIX_FRESH_NS = 3_000_000_000L
+    private val GPS_INTERVAL_MS = 1000L // Asked of both location sources
+    private val GPS_CHECK_MS = 200L // How often to look for an overdue fix
+    private val MAX_FIX_AGE_NS = 5_000_000_000L
 
     /**
      * Starts listening to all sensors and location updates.
@@ -175,20 +165,20 @@ class VehnicateSensorManager(
             sensorManager.registerListener(this, it, 20000, 0)
         }
         
+        isRunning = true
         // Start location updates if permission granted
         startLocationUpdates()
-        
-        isRunning = true
+
         imuExecutor.scheduleAtFixedRate(
             { processAndSendData() },
             0L,
             IMU_INTERVAL_MS,
             TimeUnit.MILLISECONDS
         )
-        gpsEmissionTask = imuExecutor.scheduleAtFixedRate(
-            { emitLatestLocation() },
-            0L,
-            GPS_INTERVAL_MS,
+        gpsOverdueTask = imuExecutor.scheduleAtFixedRate(
+            { emitOverdue() },
+            GPS_CHECK_MS,
+            GPS_CHECK_MS,
             TimeUnit.MILLISECONDS
         )
     }
@@ -207,10 +197,11 @@ class VehnicateSensorManager(
 
         val locationRequest = LocationRequest.Builder(
             Priority.PRIORITY_HIGH_ACCURACY,
-            1000 // 1 second interval
+            GPS_INTERVAL_MS
         ).apply {
-            setMinUpdateIntervalMillis(500)
-            setMaxUpdateDelayMillis(1000)
+            setMinUpdateIntervalMillis(GPS_INTERVAL_MS)
+            // Never save fixes up to deliver them together.
+            setMaxUpdateDelayMillis(0)
         }.build()
 
         fusedLocationClient.requestLocationUpdates(
@@ -219,15 +210,14 @@ class VehnicateSensorManager(
             Looper.getMainLooper()
         )
         try {
-            if (locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true) {
-                locationManager.requestLocationUpdates(
-                    LocationManager.GPS_PROVIDER,
-                    GPS_INTERVAL_MS,
-                    0f,
-                    gpsListener,
-                    Looper.getMainLooper()
-                )
-            }
+            // Also when GPS is off now: it starts once GPS is switched on.
+            locationManager?.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER,
+                GPS_INTERVAL_MS,
+                0f,
+                gpsListener,
+                Looper.getMainLooper()
+            )
         } catch (e: Exception) {
             // Fused location alone still works.
         }
@@ -242,13 +232,12 @@ class VehnicateSensorManager(
         sensorManager.unregisterListener(this)
         fusedLocationClient.removeLocationUpdates(locationCallback)
         try { locationManager?.removeUpdates(gpsListener) } catch (e: Exception) {}
-        gpsEmissionTask?.cancel(false)
-        gpsEmissionTask = null
-        latestLocation = null
-        lastSentFixNanos = -1L
-        lastSentAtMs = 0L
-        lastSent = null
-        isRunning = false
+        gpsOverdueTask?.cancel(false)
+        gpsOverdueTask = null
+        synchronized(picker) {
+            isRunning = false
+            picker.reset()
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent?) {

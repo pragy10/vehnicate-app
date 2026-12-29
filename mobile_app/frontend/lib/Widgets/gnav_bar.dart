@@ -96,14 +96,14 @@ class GnavBar extends StatelessWidget {
                       semanticLabel: "Drives",
                     ),
                     GButton(
-                      icon: Icons.directions_car_rounded,
-                      text: labels ? 'Garage' : '',
-                      semanticLabel: "Garage",
-                    ),
-                    GButton(
                       icon: Icons.diversity_3_rounded,
                       text: labels ? 'Club' : '',
                       semanticLabel: "Club",
+                    ),
+                    GButton(
+                      icon: Icons.directions_car_rounded,
+                      text: labels ? 'Garage' : '',
+                      semanticLabel: "Garage",
                     ),
                   ],
                   selectedIndex: selectedIndex,

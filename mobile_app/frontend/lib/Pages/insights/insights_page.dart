@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:vehnway/Widgets/star_loader.dart';
@@ -13,6 +15,8 @@ import 'package:vehnway/Widgets/brand/line_tabs.dart';
 import 'package:vehnway/core/constants/app_gradients.dart';
 import 'package:vehnway/models/drive_model.dart';
 import 'package:vehnway/services/supabase/insights_service.dart';
+import 'package:vehnway/services/supabase/ledger_service.dart';
+import 'package:vehnway/utils/app_logger.dart';
 import 'package:vehnway/utils/ist_date_time.dart';
 
 enum _Section { overview, rewards }
@@ -30,6 +34,10 @@ class _InsightsPageState extends State<InsightsPage>
     with AutomaticKeepAliveClientMixin {
   _Section _section = _Section.overview;
   List<Drive>? _trips;
+
+  /// The user's Ellar history. Null until loaded.
+  List<LedgerEntry>? _ledger;
+  bool _ledgerFailed = false;
   String _loadedFor = '';
 
   @override
@@ -46,9 +54,32 @@ class _InsightsPageState extends State<InsightsPage>
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool full = false}) =>
+      Future.wait([_loadTrips(), _loadLedger(full)]);
+
+  Future<void> _loadTrips() async {
     final trips = await InsightsService().tripsForUser();
     if (mounted) setState(() => _trips = trips);
+  }
+
+  Future<void> _loadLedger(bool full) async {
+    final service = LedgerService();
+    // What the phone already has shows at once, and offline.
+    if (_ledger == null) {
+      final saved = service.cached();
+      if (saved.isNotEmpty) setState(() => _ledger = saved);
+    }
+    try {
+      final entries = await service.load(full: full);
+      if (!mounted) return;
+      setState(() {
+        _ledger = entries;
+        _ledgerFailed = false;
+      });
+    } catch (e, s) {
+      AppLogger.error('Insights: ledger not loaded', e, s);
+      if (mounted) setState(() => _ledgerFailed = true);
+    }
   }
 
   @override
@@ -81,7 +112,7 @@ class _InsightsPageState extends State<InsightsPage>
       return const Center(child: StarLoader());
     }
     return StarRefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(full: true),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
@@ -91,8 +122,14 @@ class _InsightsPageState extends State<InsightsPage>
           MediaQuery.paddingOf(context).bottom + 24,
         ),
         children: [
-          if (_section == _Section.overview) _Overview(trips: trips),
-          if (_section == _Section.rewards) _Rewards(trips: trips),
+          if (_section == _Section.overview)
+            _Overview(
+              trips: trips,
+              ledger: _ledger,
+              ledgerFailed: _ledgerFailed,
+            ),
+          if (_section == _Section.rewards)
+            _Rewards(ledger: _ledger, failed: _ledgerFailed, onRetry: _load),
         ],
       ),
     );
@@ -159,8 +196,14 @@ List<_Bucket> _bucketize(List<Drive> trips, _Range range) {
 }
 
 class _Overview extends StatefulWidget {
-  const _Overview({required this.trips});
+  const _Overview({
+    required this.trips,
+    required this.ledger,
+    required this.ledgerFailed,
+  });
   final List<Drive> trips;
+  final List<LedgerEntry>? ledger;
+  final bool ledgerFailed;
 
   @override
   State<_Overview> createState() => _OverviewState();
@@ -170,13 +213,55 @@ class _OverviewState extends State<_Overview> {
   _Range _range = _Range.week;
   _Metric _metric = _Metric.distance;
 
+  /// Road defects in the chosen period. Null while loading.
+  int? _defects;
+  bool _defectsFailed = false;
+  int _defectsRequest = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDefects();
+  }
+
+  @override
+  void didUpdateWidget(_Overview old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.trips, widget.trips)) _loadDefects();
+  }
+
+  List<Drive> _inRange(List<_Bucket> buckets) {
+    final from = buckets.first.start;
+    return widget.trips
+        .where((t) => !t.startTime.toIst().isBefore(from))
+        .toList();
+  }
+
+  Future<void> _loadDefects() async {
+    final request = ++_defectsRequest;
+    _defects = null;
+    _defectsFailed = false;
+    int? total;
+    try {
+      total = await InsightsService().roadEventTotal(
+        _inRange(_bucketize(widget.trips, _range)),
+      );
+    } catch (e, s) {
+      AppLogger.error('Insights: road defects not loaded', e, s);
+    }
+    // Another period may have been picked in the meantime.
+    if (!mounted || request != _defectsRequest) return;
+    setState(() {
+      _defects = total;
+      _defectsFailed = total == null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final trips = widget.trips;
     final buckets = _bucketize(trips, _range);
-    final from = buckets.first.start;
-    final inRange =
-        trips.where((t) => !t.startTime.toIst().isBefore(from)).toList();
+    final inRange = _inRange(buckets);
 
     final values = [
       for (final b in buckets)
@@ -200,11 +285,15 @@ class _OverviewState extends State<_Overview> {
       Duration.zero,
       (a, t) => a + t.duration,
     );
-    final rangeEllars = inRange.fold<int>(
-      0,
-      (a, t) => a + t.liquidEllar + t.frozenEllar,
-    );
-    final rangeDefects = inRange.fold<int>(0, (a, t) => a + t.roadDefects);
+    final ledger = widget.ledger;
+    final rangeEllars =
+        ledger != null
+            ? formatEllars(
+              LedgerService.earnedSince(ledger, buckets.first.start),
+            )
+            : widget.ledgerFailed
+            ? '–'
+            : '…';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -218,7 +307,10 @@ class _OverviewState extends State<_Overview> {
             (_Range.year, '1Y'),
           ],
           selected: _range,
-          onChanged: (r) => setState(() => _range = r),
+          onChanged: (r) {
+            setState(() => _range = r);
+            _loadDefects();
+          },
         ),
         const SizedBox(height: 10),
         // ── Activity chart ──────────────────────────────────────────
@@ -315,7 +407,7 @@ class _OverviewState extends State<_Overview> {
                 icon: Icons.toll_rounded,
                 iconColor: AppColors.heroTeal,
                 label: 'Ellars earned',
-                value: '$rangeEllars',
+                value: rangeEllars,
               ),
             ),
             const SizedBox(width: 10),
@@ -324,7 +416,7 @@ class _OverviewState extends State<_Overview> {
                 icon: Icons.warning_amber_rounded,
                 iconColor: const Color(0xFFFACC15),
                 label: 'Road defects',
-                value: '$rangeDefects',
+                value: _defectsFailed ? '–' : '${_defects ?? '…'}',
               ),
             ),
           ],
@@ -446,8 +538,14 @@ class _Habits extends StatelessWidget {
 enum _TrendRange { d7, d30, d90, all }
 
 class _Rewards extends StatefulWidget {
-  const _Rewards({required this.trips});
-  final List<Drive> trips;
+  const _Rewards({
+    required this.ledger,
+    required this.failed,
+    required this.onRetry,
+  });
+  final List<LedgerEntry>? ledger;
+  final bool failed;
+  final VoidCallback onRetry;
 
   @override
   State<_Rewards> createState() => _RewardsState();
@@ -460,29 +558,29 @@ class _RewardsState extends State<_Rewards> {
   Widget build(BuildContext context) {
     final user = context.watch<UserProvider>().currentUser;
 
+    final today = DateTime.now().toIst();
     final days = switch (_range) {
       _TrendRange.d7 => 7,
       _TrendRange.d30 => 30,
       _TrendRange.d90 => 90,
       _TrendRange.all => null,
     };
-    final cutoff =
-        days == null ? null : DateTime.now().subtract(Duration(days: days));
-    final trend =
-        widget.trips
-            .where((t) => cutoff == null || t.startTime.isAfter(cutoff))
-            .toList()
-            .reversed
-            .toList();
-    final liquidSpots = <FlSpot>[const FlSpot(0, 0)];
-    final frozenSpots = <FlSpot>[const FlSpot(0, 0)];
-    var l = 0.0, f = 0.0;
-    for (var i = 0; i < trend.length; i++) {
-      l += trend[i].liquidEllar;
-      f += trend[i].frozenEllar;
-      liquidSpots.add(FlSpot(i + 1.0, l));
-      frozenSpots.add(FlSpot(i + 1.0, f));
-    }
+    final from =
+        days == null
+            ? null
+            : DateTime(today.year, today.month, today.day - days + 1);
+    final ledger = widget.ledger;
+    _EllarChart chart({required bool frozen}) => _EllarChart(
+      label: frozen ? 'Frozen Ellar' : 'Liquid Ellar',
+      icon: frozen ? Icons.ac_unit_rounded : Icons.water_drop_outlined,
+      color: frozen ? AppColors.lightTeal : AppColors.heroTeal,
+      trend: LedgerService.trend(
+        ledger!,
+        frozen: frozen,
+        today: today,
+        from: from,
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -521,102 +619,150 @@ class _RewardsState extends State<_Rewards> {
           onChanged: (r) => setState(() => _range = r),
         ),
         const SizedBox(height: 10),
-        GlassCard(
-          radius: 22,
-          padding: const EdgeInsets.fromLTRB(12, 18, 16, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                height: 170,
-                child:
-                    trend.isEmpty
-                        ? Center(
-                          child: Text(
-                            'No drives in this period.',
-                            style: TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 13,
-                            ),
-                          ),
-                        )
-                        : LineChart(
-                          LineChartData(
-                            minY: 0,
-                            gridData: FlGridData(
-                              drawVerticalLine: false,
-                              getDrawingHorizontalLine:
-                                  (_) => FlLine(
-                                    color: AppColors.ink.withValues(
-                                      alpha: 0.05,
-                                    ),
-                                    strokeWidth: 1,
-                                  ),
-                            ),
-                            borderData: FlBorderData(show: false),
-                            titlesData: const FlTitlesData(show: false),
-                            lineTouchData: const LineTouchData(enabled: false),
-                            lineBarsData: [
-                              _line(liquidSpots, AppColors.heroTeal),
-                              _line(frozenSpots, AppColors.lightTeal),
-                            ],
-                          ),
-                        ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  const SizedBox(width: 4),
-                  _LegendDot(color: AppColors.heroTeal, label: 'Liquid'),
-                  const SizedBox(width: 16),
-                  _LegendDot(color: AppColors.lightTeal, label: 'Frozen'),
-                  const Spacer(),
-                  Text(
-                    '${trend.length} drives',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+        // One each: they grow at different rates, and sharing a scale
+        // flattens the smaller one.
+        if (ledger != null) ...[
+          chart(frozen: false),
+          const SizedBox(height: 10),
+          chart(frozen: true),
+        ] else if (widget.failed)
+          Center(
+            child: Column(
+              children: [
+                const SizedBox(height: 24),
+                Text(
+                  "Couldn't load your Ellar history.",
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 13.5),
+                ),
+                TextButton(
+                  onPressed: widget.onRetry,
+                  child: const Text(
+                    'Try again',
+                    style: TextStyle(color: AppColors.heroTeal),
                   ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
+          )
+        else
+          const Padding(
+            padding: EdgeInsets.all(40),
+            child: Center(child: StarLoader()),
           ),
-        ),
       ],
     );
   }
-
-  LineChartBarData _line(List<FlSpot> spots, Color color) => LineChartBarData(
-    spots: spots,
-    isCurved: true,
-    preventCurveOverShooting: true,
-    color: color,
-    barWidth: 2.5,
-    dotData: const FlDotData(show: false),
-    belowBarData: BarAreaData(
-      show: true,
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [color.withValues(alpha: 0.25), color.withValues(alpha: 0)],
-      ),
-    ),
-  );
 }
 
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
-  final Color color;
+/// 12 or 12.5, without a sign.
+String formatEllars(double v) {
+  final rounded = (v * 10).round() / 10;
+  return NumberFormat('#,##0.#').format(rounded == 0 ? 0 : rounded);
+}
+
+/// How one kind of Ellar changed over the chosen days, on its own scale.
+class _EllarChart extends StatelessWidget {
+  const _EllarChart({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.trend,
+  });
   final String label;
+  final IconData icon;
+  final Color color;
+
+  /// Total change by the end of each day, starting at 0.
+  final ({DateTime from, List<double> totals, int entries}) trend;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  Widget build(BuildContext context) {
+    final muted = TextStyle(color: AppColors.textMuted, fontSize: 12.5);
+    final (:from, :totals, :entries) = trend;
+    final total = totals.last;
+    final spots = [
+      for (final (i, n) in totals.indexed) FlSpot(i.toDouble(), n),
+    ];
+    // Frozen Ellars also go down, when they thaw.
+    final low = totals.reduce(math.min), high = totals.reduce(math.max);
+    final sign = total >= 0.05 ? '+' : '';
+    final day = DateFormat('d MMM');
+    return GlassCard(
+      radius: 22,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 7),
+              Expanded(child: Text(label, style: muted)),
+              Text(entries == 1 ? '1 entry' : '$entries entries', style: muted),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '$sign${formatEllars(total)}',
+            style: BrandText.metric(size: 30),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 120,
+            child:
+                entries == 0
+                    ? Center(
+                      child: Text('Nothing in this period.', style: muted),
+                    )
+                    : LineChart(
+                      LineChartData(
+                        minY: low,
+                        maxY: high > low ? high * 1.04 : low + 1,
+                        gridData: FlGridData(
+                          drawVerticalLine: false,
+                          getDrawingHorizontalLine:
+                              (_) => FlLine(
+                                color: AppColors.ink.withValues(alpha: 0.05),
+                                strokeWidth: 1,
+                              ),
+                        ),
+                        borderData: FlBorderData(show: false),
+                        titlesData: const FlTitlesData(show: false),
+                        lineTouchData: const LineTouchData(enabled: false),
+                        lineBarsData: [
+                          LineChartBarData(
+                            spots: spots,
+                            isCurved: true,
+                            preventCurveOverShooting: true,
+                            color: color,
+                            barWidth: 2.5,
+                            dotData: const FlDotData(show: false),
+                            belowBarData: BarAreaData(
+                              show: true,
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  color.withValues(alpha: 0.25),
+                                  color.withValues(alpha: 0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(day.format(from), style: muted.copyWith(fontSize: 11)),
+              Text('Today', style: muted.copyWith(fontSize: 11)),
+            ],
+          ),
+        ],
       ),
-      const SizedBox(width: 6),
-      Text(label, style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-    ],
-  );
+    );
+  }
 }
